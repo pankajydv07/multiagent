@@ -1,0 +1,65 @@
+version: "3.9"
+
+services:
+  # -----------------------------------------------------------------------
+  # Main orchestrator application
+  # -----------------------------------------------------------------------
+  app:
+    build: .
+    container_name: multiagent_app
+    env_file: .env
+    environment:
+      DATABASE_URL: postgresql://multiagent:multiagent@postgres:5432/multiagent
+      REDIS_URL: redis://redis:6379/0
+    volumes:
+      - ./outputs:/app/outputs
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    ports:
+      - "8000:8000"
+    restart: unless-stopped
+
+  # -----------------------------------------------------------------------
+  # PostgreSQL — persistent storage for agent memory, tasks, and decisions
+  # -----------------------------------------------------------------------
+  postgres:
+    image: postgres:16-alpine
+    container_name: multiagent_postgres
+    environment:
+      POSTGRES_USER: multiagent
+      POSTGRES_PASSWORD: multiagent
+      POSTGRES_DB: multiagent
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    ports:
+      - "5432:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U multiagent"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped
+
+  # -----------------------------------------------------------------------
+  # Redis — agent-to-agent messaging, task queues, distributed coordination
+  # -----------------------------------------------------------------------
+  redis:
+    image: redis:7-alpine
+    container_name: multiagent_redis
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped
+
+volumes:
+  postgres_data:
+  redis_data:
